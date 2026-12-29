@@ -53,6 +53,7 @@ header {
 nav { display: flex; gap: 4px; }
 nav a { padding: 10px 14px; color: var(--text-2); border-bottom: 3px solid transparent; white-space: nowrap; }
 nav a:first-child { margin-left: -14px; }
+@media (max-width: 359px) { nav a { padding: 10px 8px; } nav a:first-child { margin-left: -8px; } }
 nav a[aria-current] { color: var(--text); border-color: var(--accent); }
 
 main { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
@@ -73,6 +74,7 @@ h2:first-child { margin-top: 4px; }
 .dim { color: var(--text-2); }
 .faint { color: var(--text-3); }
 .shiny-name { color: var(--shiny); }
+.common { color: var(--text); }
 .rare { color: #ffff55; }
 .legendary { color: #55ffff; }
 .mythic { color: #ff55ff; }
@@ -98,6 +100,7 @@ h2:first-child { margin-top: 4px; }
 
 .search { width: 100%; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--divider); border-radius: var(--radius); padding: 10px 14px; }
 .search::placeholder { color: var(--text-3); }
+.search + div > h2:first-child { margin-top: 16px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .tabs button { flex: 1 1 auto; justify-content: center; }
 
@@ -145,6 +148,49 @@ td { background: var(--row); padding: 8px 4px; }
 td:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 td:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 
+/* ---- 開箱機率 ---- */
+h2.common { border-color: var(--text-2); }
+h2.rare, h2.legendary, h2.mythic { border-color: currentColor; }
+h2.where { scroll-margin-top: 104px; }
+.links a { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius); background: var(--row); white-space: nowrap; }
+.links a:hover { background: var(--row-focus); }
+.links a[aria-current] { background: rgba(122, 168, 245, .22); border-color: rgba(122, 168, 245, .55); }
+.jump { background: none; padding: 4px 0; min-height: 32px; color: var(--text-2); text-align: left; }
+.jump:hover { background: none; color: var(--text); }
+.chests { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.chests a { display: grid; justify-items: center; gap: 4px; padding: 10px 4px; border-radius: var(--radius); background: var(--panel); font-size: 15px; }
+.chests a:hover { background: var(--chrome); }
+table.odds { max-width: none; table-layout: fixed; font-size: clamp(12px, 3.4vw, 16px); }
+.odds small, .total small { display: block; color: var(--text-3); font-size: .86em; line-height: 1.4; }
+.odds th { font-size: inherit; padding: 4px 2px; }
+.odds thead td { background: none; width: 21%; }
+.odds thead .all { color: var(--text); }
+.odds tbody th { background: var(--row); color: inherit; text-align: left; padding: 6px 2px 6px 8px; border-radius: var(--radius) 0 0 var(--radius); line-height: 1.4; }
+.odds tbody th a { white-space: nowrap; }
+.odds tbody th a:hover { text-decoration: underline; }
+.odds tbody td { padding: 6px 1px; line-height: 1.4; vertical-align: top; }
+.odds tbody td:first-of-type { border-radius: 0; }
+.odds tbody td:last-child { background: rgba(79, 163, 255, .14); }
+.odds .none, .stars .none { color: var(--text-3); }
+table.rest { max-width: 560px; font-size: 15px; }
+.rest thead td { width: 46%; }
+.rest tbody td { vertical-align: middle; }
+.rest tbody td:last-child { background: var(--row); }
+.item { display: flex; align-items: center; gap: 10px; }
+.omni { margin-top: 28px; padding: 14px; border: 1px solid rgba(224, 179, 65, .45); border-radius: var(--radius); background: var(--panel); }
+.omni-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.omni-head h2 { border: 0; padding: 0; margin: 0; color: var(--gold); }
+.notes { margin: 0; padding-left: 1.2em; color: var(--text-2); }
+.notes li + li { margin-top: 6px; }
+.odds-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; padding: 8px; border-radius: var(--radius); background: var(--panel); min-width: 0; }
+.odds-row:hover { background: var(--chrome); }
+.odds-row .name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0; }
+.total { text-align: right; white-space: nowrap; line-height: 1.4; }
+.odds-row .stars { grid-column: 1 / -1; margin: 0; font-size: clamp(12px, 3.3vw, 14px); }
+.odds-row .stars > span { background: var(--row); border-radius: 6px; padding: 3px 1px; line-height: 1.45; }
+.odds-row .stars .gold { display: block; font-size: .9em; }
+.odds-row .stars .none .gold { opacity: .5; }
+
 /* ---- a demonstration ---- */
 .stage { position: relative; margin-top: 12px; border-radius: var(--radius); overflow: hidden; background: #14161a; aspect-ratio: 16 / 9; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -160,4 +206,17 @@ td:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 @media (max-width: 480px) {
   .cells { grid-template-columns: repeat(2, 1fr); }
   .look { gap: 12px; }
+  .four { display: grid; grid-template-columns: repeat(2, 1fr); }
+  table.odds:not(.rest) { font-size: clamp(11px, 3.15vw, 14px); }
+  .odds thead td { width: 16%; }
+  .rest thead td { width: 44%; }
+  .odds tbody th { padding-left: 5px; }
+  .odds .long { display: none; }
+  .omni { padding: 12px 8px; }
+  /* Only one kind of chest there, and it says which: the room goes to the numbers */
+  .omni .odds thead td, .omni .odds tbody th { display: none; }
+  .omni .odds tbody td:first-of-type { border-radius: var(--radius) 0 0 var(--radius); }
+  .chests { gap: 4px; }
+  .chests a { padding: 10px 0; }
 }
+@media (max-width: 359px) { .chests { grid-template-columns: repeat(2, 1fr); } }

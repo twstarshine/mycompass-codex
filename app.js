@@ -62,6 +62,7 @@ function sprite(file, columns, index, cell, part, size) {
 }
 
 const icon = (index, size) => sprite('icons.png', data.icons, index, ICON, ICON, size);
+const thing = (index, size) => sprite('things.png', data.things, index, THUMBNAIL, THUMBNAIL, size);
 const thumbnail = (index, size) => sprite('mobs.png', data.thumbnails, index, THUMBNAIL, THUMBNAIL, size);
 const elementIcon = key => sprite('icons.png', data.icons, ELEMENT_ICONS + element(key), ICON, ELEMENT, 18);
 
@@ -80,10 +81,10 @@ function row(link, shown, name, below, end = '') {
   return h('a', {class: 'row', href: link}, shown, h('span', {class: 'texts'}, name, below), end);
 }
 
-/** Back to the list it was opened from, at the place it was; to `list` when the page was opened by its address. */
+/** Back to the list it was opened from (its own or one of the chests'), at the place it was; to `list` when the page was opened by its address. */
 function back(list) {
   return h('a', {class: 'back', href: list, onclick: event => {
-    if (cameFrom === list) {
+    if (cameFrom === list || cameFrom?.startsWith('#/chests')) {
       event.preventDefault();
       history.back();
     }
@@ -197,7 +198,7 @@ function turning(name, look, label) {
 
 // ---- 武器, 魔力水晶 ----
 
-const chosen = {tab: 'all', text: {weapons: '', crystals: ''}};
+const chosen = {tab: 'all', text: {weapons: '', crystals: ''}, odds: {weapons: '', crystals: ''}};
 /** What the players gave, by weapon: [stars together, players]; null while it is not known. */
 let ratings = null;
 
@@ -291,10 +292,12 @@ function weapon(key) {
     }}), output);
   };
   shorten();
+  const where = held('weapons', key);
   return [back('#/weapons'),
     h('div', {class: 'look'}, picture(icon(WEAPON_ICONS + index, 80), 96), h('div', {class: 'texts'}, h('h1', {}, one.name),
       h('p', {}, words('weapon.elements'), elements(one.elements)), h('p', {}, words('weapon.tags', one.tags.join(words('and')))),
-      h('p', {class: 'gold', 'data-rating': key}, rating(key)))),
+      h('p', {class: 'gold', 'data-rating': key}, rating(key)),
+      where.length ? h('button', {class: 'jump', type: 'button', onclick: () => where[0].scrollIntoView({behavior: still.matches ? 'auto' : 'smooth'})}, heldLine('weapons', key), ' ›') : '')),
     h('div', {class: 'enchantments'}, slider('efficiency'), slider('overclocking')),
     h('p', {class: 'note'}, words('weapon.enchantments')),
     ...one.skills.map((skill, i) => h('section', {class: 'skill'},
@@ -305,7 +308,7 @@ function weapon(key) {
       ...skill.damage.length ? [h('p', {class: 'faint'}, words('weapon.floors', data.floors)),
         h('div', {class: 'stars'}, skill.damage.map(([first, last], star) => h('div', {}, h('div', {class: 'gold'}, words('weapon.stars', star + 1)),
           words('weapon.range', about(first), about(last)))))] : [])),
-    h('p', {class: 'note'}, words('weapon.note')), h('p', {class: 'note'}, '想評分或看其他玩家的評論，請用 MyCompass 模組裡的武器圖鑑。')];
+    h('p', {class: 'note'}, words('weapon.note')), h('p', {class: 'note'}, '想評分或看其他玩家的評論，請用 MyCompass 模組裡的武器圖鑑。'), ...where];
 }
 
 function crystal(key) {
@@ -321,7 +324,130 @@ function crystal(key) {
       h('p', {class: 'dim'}, words('crystal.use')))),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}), data.energy.map((_, star) => h('th', {scope: 'col'}, words('weapon.stars', star + 1))))),
       h('tbody', {}, one.elements.map(part => h('tr', {}, h('td', {}, elements([part]), ` ${data.elements[element(part)].name}`), data.energy.map(energy => h('td', {}, energy)))))),
-    h('p', {class: 'note'}, words('crystal.note'))];
+    h('p', {class: 'note'}, words('crystal.note')), ...held('crystals', key)];
+}
+
+// ---- 開箱機率 ----
+
+const chests = (part = '', tier = 'mythic') => {
+  const pages = {'': chestsAll, weapons: () => chestList('weapons', tier), crystals: () => chestList('crystals', tier), others: () => chestOthers(tier), floors: chestFloors};
+  if (!Object.hasOwn(pages, part) || !chestOf(tier)) {
+    return null;
+  }
+  const parts = {'': '總覽', weapons: words('chest.list.weapons'), crystals: words('chest.list.crystals'), others: words('chest.rest'), floors: words('chest.floors')};
+  title(part ? `${words('chests')}：${parts[part]}` : words('chests'));
+  return [h('h1', {}, words('chests')), h('div', {class: 'tabs links'}, Object.entries(parts).map(([key, name]) =>
+    h('a', {href: key ? `#/chests/${key}` : '#/chests', 'aria-current': key === part ? 'page' : null}, name))), ...pages[part]()];
+};
+
+const SORTS = ['weapons', 'crystals'];
+const chestOf = key => data.chests.tiers.find(one => one.key === key);
+const rarity = chest => words(`rarity.${chest.key}`);
+const chestName = chest => words('chest.of', rarity(chest));
+const many = count => count.toLocaleString('en-US');
+/** The chests a weapon or a crystal was in. */
+const chestsWith = (sort, key) => data.chests.tiers.filter(chest => Object.hasOwn(chest[sort], key));
+
+/** As the mod's ChestOdds rounds: three digits after the point under one percent, an even last digit when it lies in the middle. */
+function percent(count, all) {
+  const value = count / all * 100, places = value < 1 ? 3 : 2, steps = value * 10 ** places;
+  if (Number.isInteger(value * 16) && steps % 1 === 0.5) {
+    return `${(2 * Math.round(steps / 2) / 10 ** places).toFixed(places)}%`;
+  }
+  return count === 0 ? '—' : count === all ? '100%' : `${value.toFixed(places)}%`;
+}
+
+/** A line a chest or a floor ({name, color, link, odds}; the second half of a name is left out on a phone), a column a star and one for all of them; `every`: with how many chests that is for one. */
+function oddsTable(lines, every = true) {
+  return h('table', {class: 'odds'},
+    h('thead', {}, h('tr', {}, h('td', {}), data.energy.map((_, star) => h('th', {scope: 'col'}, words('weapon.stars', star + 1))), h('th', {scope: 'col', class: 'all'}, words('chest.all')))),
+    h('tbody', {}, lines.map(({name: [first, ...rest], color = '', link, odds}) => h('tr', {},
+      h('th', {scope: 'row'}, link ? h('a', {class: color, href: link}, first, h('span', {class: 'long'}, rest), ' ›') : h('span', {class: color}, first), every ? h('small', {}, words('chest.every')) : ''),
+      odds.map(([count, chance, one]) => h('td', {class: count ? '' : 'none'}, chance, every && count ? h('small', {}, one) : ''))))));
+}
+
+/** A line for each of these chests, each leading to what else is in it. */
+const chestTable = (chests, sort, odds) => oddsTable(chests.map(chest => ({name: chestName(chest).split(/(?=寶箱)/), color: chest.key, link: `#/chests/${sort}/${chest.key}`, odds: odds(chest)})));
+
+function chestsAll() {
+  const {tiers, floors, each} = data.chests;
+  const omni = data.crystals.find(one => one.key === data.chests.omni);
+  const best = chestsWith('crystals', omni.key)[0].crystals[omni.key];
+  const all = best.at(-1), five = best.at(-2);
+  return [h('p', {class: 'dim'}, words('chest.about', ...floors, many(each), many(data.chests.chests * tiers.length))),
+    h('div', {class: 'chests'}, tiers.map(chest => h('a', {href: `#/chests/weapons/${chest.key}`}, thing(chest.picture, 72), h('span', {class: chest.key}, chestName(chest))))),
+    ...SORTS.flatMap(sort => [h('h2', {}, words(`chest.${sort}`)), chestTable(tiers, sort, chest => chest.stars[sort])]),
+    h('p', {class: 'note'}, words('chest.cells', many(data.chests.chests))),
+    h('section', {class: 'omni'}, h('a', {class: 'omni-head', href: `#/crystal/${omni.key}`}, picture(icon(CRYSTAL_ICONS + data.crystals.indexOf(omni), 48), 56), h('h2', {}, omni.name, ' ', elements(omni.elements))),
+      h('p', {}, words('chest.omni', many(data.chests.chests), many(all[0]), all[1], all[2], many(five[0]), five[2])),
+      chestTable(chestsWith('crystals', omni.key), 'crystals', chest => chest.crystals[omni.key])),
+    h('h2', {}, words('chest.notes')),
+    h('ul', {class: 'notes'}, [words('chest.note.one', many(data.chests.chests * tiers.length)), words('chest.note.magic', tiers.map(chest => `${rarity(chest)} ${chest.magic}`).join(words('and'))),
+      words('chest.note.never', many(data.chests.chests)), ...['few', 'floors', 'guess', 'limits'].map(id => words(`chest.note.${id}`))].map(text => h('li', {}, text.replace(/^・/, ''))))];
+}
+
+/** The four chests to choose from, the best one first; the one before is not kept for the way back. */
+const chestTabs = (part, tier) => h('div', {class: 'tabs links four'}, data.chests.tiers.toReversed().map(chest =>
+  h('a', {href: `#/chests/${part}/${chest.key}`, 'aria-current': chest.key === tier ? 'true' : null, onclick: beside}, thing(chest.picture, 28), h('span', {class: chest.key}, chestName(chest)))));
+
+function chestList(sort, tier) {
+  const chest = chestOf(tier);
+  const crystals = sort === 'crystals';
+  const list = h('div');
+  const search = h('input', {class: 'search', type: 'search', enterkeyhint: 'search', autocomplete: 'off', maxlength: 40,
+    placeholder: words(crystals ? 'crystal.search' : 'weapon.search'), 'aria-label': words(crystals ? 'crystal.search' : 'weapon.search')});
+  search.value = chosen.odds[sort];
+  /** Which chests have it, or of how many elements it is. */
+  const group = one => {
+    const names = chestsWith(sort, one.key).map(rarity);
+    return crystals ? words(`chest.elements.${one.elements.length}`) : words(names.length === 1 ? 'chest.group.only' : 'chest.group.both', names.join(words('and')));
+  };
+  const made = one => {
+    const odds = chest[sort][one.key];
+    const index = crystals ? CRYSTAL_ICONS + data.crystals.indexOf(one) : WEAPON_ICONS + data.weapons.indexOf(one);
+    return h('a', {class: 'odds-row', href: `#/${crystals ? 'crystal' : 'weapon'}/${one.key}`}, picture(icon(index, 32), 40), h('span', {class: 'name'}, one.name, elements(one.elements)),
+      h('span', {class: 'total'}, h('b', {}, odds.at(-1)[1]), h('small', {}, words('chest.one_in', odds.at(-1)[2]))),
+      h('span', {class: 'stars'}, odds.slice(0, -1).map(([count, chance], star) => h('span', {class: count ? '' : 'none'}, h('span', {class: 'gold'}, words('weapon.stars', star + 1)), chance))));
+  };
+  function show() {
+    chosen.odds[sort] = search.value;
+    const wanted = typed(search.value);
+    const found = data[sort].filter(one => Object.hasOwn(chest[sort], one.key) && wanted.every(word => (crystals ? crystalWords : weaponWords)(one).includes(word)));
+    const sum = some => some.reduce((all, one) => all + chest[sort][one.key].at(-1)[0], 0);
+    list.replaceChildren(...found.length ? [...Map.groupBy(found, group)].flatMap(([name, some]) => [
+      h('h2', {class: 'zone'}, words(`chest.group.${sort}`, name, some.length, percent(sum(some), data.chests.chests), percent(sum(some), data.chests.chests * some.length))),
+      h('div', {class: 'list'}, some.map(made))]) : [h('p', {class: 'state'}, words(crystals ? 'crystal.none' : 'weapon.none'))]);
+  }
+  search.addEventListener('input', show);
+  show();
+  return [chestTabs(sort, tier), search, list];
+}
+
+function chestOthers(tier) {
+  const {floors, each} = data.chests;
+  return [chestTabs('others', tier), h('p', {class: 'note'}, words('chest.rest.note', many(each))),
+    h('table', {class: 'odds rest'}, h('thead', {}, h('tr', {}, h('td', {}), floors.map(floor => h('th', {scope: 'col'}, words('chest.floor', floor))))),
+      h('tbody', {}, chestOf(tier).others.map(other => h('tr', {}, h('th', {scope: 'row'}, h('span', {class: 'item'},
+        picture(other.icon === undefined ? thing(other.thing, 38) : icon(other.icon, 32), 40), other.name)),
+      other.floors.map(([count, chance, pieces]) => h('td', {class: count ? '' : 'none'}, chance, count ? h('small', {}, words('chest.rest.pieces', pieces)) : ''))))))];
+}
+
+function chestFloors() {
+  const {tiers, floors, each} = data.chests;
+  return [h('p', {}, words('chest.floors.alike')), h('p', {class: 'note'}, words('chest.floors.note', many(each))),
+    ...tiers.toReversed().flatMap(chest => SORTS.flatMap(sort => [h('h2', {class: chest.key}, words(`chest.floors.${sort}`, chestName(chest))),
+      oddsTable(floors.map((floor, at) => ({name: [words('chest.floor', floor)], odds: chest.floors[sort][at]})), false)]))];
+}
+
+/** "開箱：傳說 1.31%、神話 4.05%". */
+const heldLine = (sort, key) => words('chest.line', chestsWith(sort, key).map(chest => `${rarity(chest)} ${chest[sort][key].at(-1)[1]}`).join(words('and')));
+
+/** On the page of a weapon or a crystal: which chests hold it; nothing when none did. */
+function held(sort, key) {
+  const chests = chestsWith(sort, key);
+  const never = data.chests.tiers.filter(chest => !chests.includes(chest));
+  return chests.length ? [h('h2', {class: 'zone where'}, words('chest.where')), chestTable(chests, sort, chest => chest[sort][key]),
+    h('p', {class: 'note'}, words('chest.cells.page', many(data.chests.chests)), never.length ? words('chest.never', never.map(rarity).join(words('and'))) : '')] : [];
 }
 
 // ---- 技能演示 ----
@@ -525,8 +651,8 @@ function title(text) {
   document.title = `${text}｜MyCompass 迷宮圖鑑`;
 }
 
-const BOOKS = {mobs: 'mobs', mob: 'mobs', creatures: 'creatures', creature: 'creatures', weapons: 'weapons', weapon: 'weapons', crystal: 'weapons'};
-const PAGES = {mobs, mob, creatures, creature, weapons, weapon: (key, stage) => stage ? demonstration(key, stage) : weapon(key), crystal};
+const BOOKS = {mobs: 'mobs', mob: 'mobs', creatures: 'creatures', creature: 'creatures', weapons: 'weapons', weapon: 'weapons', crystal: 'weapons', chests: 'chests'};
+const PAGES = {mobs, mob, creatures, creature, weapons, weapon: (key, stage) => stage ? demonstration(key, stage) : weapon(key), crystal, chests};
 const scrolled = new Map();
 let open = null, cameFrom = null, instead = false;
 history.scrollRestoration = 'manual';
@@ -550,6 +676,7 @@ function made(name, parts) {
 
 function route(event) {
   const address = location.hash || '#/mobs';
+  const before = scrollY;
   if (open) {
     scrolled.set(open, scrollY);
   }
@@ -566,12 +693,13 @@ function route(event) {
       link.removeAttribute('aria-current');
     }
   });
-  const list = ['mobs', 'creatures', 'weapons'].includes(name);
+  const list = ['mobs', 'creatures', 'weapons', 'chests'].includes(name);
+  const stays = instead && list;
   cameFrom = instead ? cameFrom : open;
   instead = false;
   open = address;
-  // A list is where it was left; every other page begins at its top
-  scrollTo(0, list || cameFrom?.startsWith(`${address}/`) ? scrolled.get(address) ?? 0 : 0);
+  // A list is where it was left, another chest's where this one was; every other page begins at its top
+  scrollTo(0, stays ? before : list || cameFrom?.startsWith(`${address}/`) ? scrolled.get(address) ?? 0 : 0);
   if (event) {
     page.focus({preventScroll: true});
   }
